@@ -546,6 +546,22 @@ function masaustunuIzle() {
   try { fs.watch(MASAUSTU, { recursive: true }, (_, f) => { if (f?.endsWith('.json') && !masaZaman) masaZaman = setTimeout(() => { masaZaman = null; bildir({ t: 'sohbetler' }); }, 1200); }).on('error', () => {}); } catch {}
 }
 
+const TRASH_BIN = process.env.DEFTER_TRASH_BIN || '/usr/bin/trash';
+const OSASCRIPT_BIN = '/usr/bin/osascript';
+const TRASH_JXA = 'ObjC.import("Foundation"); function run(argv) { if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0]), null, null)) throw new Error("trash failed"); }';
+
+// macOS 15 added /usr/bin/trash; macOS 13 and 14 use Foundation via JXA (no Finder automation permission needed).
+function moveToTrash(filePath) {
+  return new Promise((ok, no) => {
+    const fallback = () => execFile(OSASCRIPT_BIN, ['-l', 'JavaScript', '-e', TRASH_JXA, '--', filePath], (err) => (err ? no(hata(500, 'errTrash')) : ok()));
+    execFile(TRASH_BIN, [filePath], (err) => {
+      if (!err) return ok();
+      if (err.code === 'ENOENT') return fallback();
+      no(hata(500, 'errTrash'));
+    });
+  });
+}
+
 // ---------- http ----------
 const TURLER = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 const govde = (req) => new Promise((ok, no) => {
@@ -591,7 +607,7 @@ const YOLLAR = {
   'POST /api/bagla': (q, g) => { bagla(g.kimden, g.kime); bildir({ t: 'degisti', yollar: [g.kimden] }); return {}; },
   'POST /api/cop': async (q, g) => {
     const d = dosyaSart(g.p); surumSakla(d.yol, d.metin, 'sen');
-    await new Promise((ok, no) => execFile('/usr/bin/trash', [d.yol], (e) => (e ? no(hata(500, 'errTrash')) : ok())));
+    await moveToTrash(d.yol);
     for (const x of alanlar) if (x.id !== GENEL) { const l = rehberOku(x), s = siraOku(x), f = (q) => q !== d.yol; if (l.includes(d.yol) || s.includes(d.yol)) rehberYaz(x, l.filter(f), s.filter(f)); }
     tara(); bildir({ t: 'degisti', yollar: [d.yol] }); return {};
   },

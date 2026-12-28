@@ -243,3 +243,22 @@ test('skill, hook ve MCP listelenir, gizli değerler sayfaya gitmez', async () =
   y('kok/Ajan Bir/.mcp.json', '{bozuk'); assert.equal((await api('araclar?a=' + encodeURIComponent('Ajan Bir'))).j.mcp.length, 3);
   assert.equal((await api('araclar?a=yok')).kod, 400);
 });
+test('/usr/bin/trash yokken dosya JXA üzerinden Çöp Sepeti\'ne taşınır', async () => {
+  const ad = `cop yedek-${process.pid}-${Date.now()}.md`;
+  const dosya = y(`kok/Ajan Bir/baska/${ad}`, '# Çöp\n');
+  const copYolu = path.join(os.homedir(), '.Trash', ad);
+  const port2 = PORT + 1;
+  const s2 = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, DEFTER_PORT: port2, DEFTER_TRASH_BIN: path.join(T, 'yok-trash'), DEFTER_VERI: path.join(T, 'veri2'), DEFTER_KOK: path.join(T, 'kok'), DEFTER_CLAUDE_DIR: path.join(T, 'claude'), DEFTER_MASAUSTU: path.join(T, 'masa'), DEFTER_ONBELLEK: path.join(T, 'onbellek') } });
+  try {
+    await new Promise((ok, no) => { s2.stdout.once('data', ok); s2.stderr.once('data', (d) => no(new Error(String(d)))); });
+    const u2 = `http://127.0.0.1:${port2}`;
+    const k2 = /name="anahtar" content="(\w+)"/.exec(await (await fetch(u2)).text())[1];
+    const r = await fetch(`${u2}/api/cop`, { method: 'POST', headers: { 'x-anahtar': k2 }, body: JSON.stringify({ p: dosya }) });
+    assert.equal(r.status, 200);
+    assert.equal(fs.existsSync(dosya), false);
+    assert.equal(fs.existsSync(copYolu), true);
+  } finally {
+    s2.kill();
+    fs.rmSync(copYolu, { force: true });
+  }
+});
